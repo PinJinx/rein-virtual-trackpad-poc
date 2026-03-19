@@ -1,87 +1,70 @@
-# `@napi-rs/package-template`
+# rein-trackpad
 
-![https://github.com/napi-rs/package-template/actions](https://github.com/napi-rs/package-template/workflows/CI/badge.svg)
+> Native Rust addon that creates a virtual multitouch trackpad on Linux via the `uinput` subsystem. Built with [napi-rs](https://napi.rs).
 
-> Template project for writing node packages with napi-rs.
+## Requirements
 
-# Usage
+- Linux (x86_64, glibc)
+- Node.js ≥ 18
+- Rust + Cargo
 
-1. Click **Use this template**.
-2. **Clone** your project.
-3. Run `yarn install` to install dependencies.
-4. Run `yarn napi rename -n [@your-scope/package-name] -b [binary-name]` command under the project folder to rename your package.
-
-## Install this test package
-
+## Build
 ```bash
-yarn add @napi-rs/package-template
+npm install
+npm run build
 ```
 
-## Ability
+This produces `rein-trackpad.linux-x64-gnu.node` in the project root.
 
-### Build
+## Install into another project
 
-After `yarn build/npm run build` command, you can see `package-template.[darwin|win32|linux].node` file in project root. This is the native addon built from [lib.rs](./src/lib.rs).
-
-### Test
-
-With [ava](https://github.com/avajs/ava), run `yarn test/npm run test` to testing native addon. You can also switch to another testing framework if you want.
-
-### CI
-
-With GitHub Actions, each commit and pull request will be built and tested automatically in [`node@20`, `@node22`] x [`macOS`, `Linux`, `Windows`] matrix. You will never be afraid of the native addon broken in these platforms.
-
-### Release
-
-Release native package is very difficult in old days. Native packages may ask developers who use it to install `build toolchain` like `gcc/llvm`, `node-gyp` or something more.
-
-With `GitHub actions`, we can easily prebuild a `binary` for major platforms. And with `N-API`, we should never be afraid of **ABI Compatible**.
-
-The other problem is how to deliver prebuild `binary` to users. Downloading it in `postinstall` script is a common way that most packages do it right now. The problem with this solution is it introduced many other packages to download binary that has not been used by `runtime codes`. The other problem is some users may not easily download the binary from `GitHub/CDN` if they are behind a private network (But in most cases, they have a private NPM mirror).
-
-In this package, we choose a better way to solve this problem. We release different `npm packages` for different platforms. And add it to `optionalDependencies` before releasing the `Major` package to npm.
-
-`NPM` will choose which native package should download from `registry` automatically. You can see [npm](./npm) dir for details. And you can also run `yarn add @napi-rs/package-template` to see how it works.
-
-## Develop requirements
-
-- Install the latest `Rust`
-- Install `Node.js@10+` which fully supported `Node-API`
-- Install `yarn@1.x`
-
-## Test in local
-
-- yarn
-- yarn build
-- yarn test
-
-And you will see:
-
+From the project that depends on this addon:
 ```bash
-$ ava --verbose
-
-  ✔ sync function from native code
-  ✔ sleep function from native code (201ms)
-  ─
-
-  2 tests passed
-✨  Done in 1.12s.
+npm install /path/to/rein-trackpad --ignore-scripts
 ```
 
-## Release package
+## Usage
+```ts
+import { Trackpad } from 'rein-trackpad'
 
-Ensure you have set your **NPM_TOKEN** in the `GitHub` project setting.
+const trackpad = new Trackpad()
 
-In `Settings -> Secrets`, add **NPM_TOKEN** into it.
+// Call every ~8–16ms with the current finger snapshot
+trackpad.inject([
+  { id: 0, x: 500, y: 500 },
+  { id: 1, x: 600, y: 400 },
+])
 
-When you want to release the package:
-
-```bash
-npm version [<newversion> | major | minor | patch | premajor | preminor | prepatch | prerelease [--preid=<prerelease-id>] | from-git]
-
-git push
+// Lift all fingers and release the device
+trackpad.close()
 ```
 
-GitHub actions will do the rest job for you.
+### `TouchInput`
 
-> WARN: Don't run `npm publish` manually.
+| Field | Type   | Description                        |
+|-------|--------|------------------------------------|
+| `id`  | number | Stable finger identity across frames |
+| `x`   | number | X coordinate (0–1000)              |
+| `y`   | number | Y coordinate (0–1000)              |
+
+### How it works
+
+Each call to `inject` is diffed against the previous frame. New finger IDs get a uinput slot allocated and a tracking ID assigned. Moved fingers get updated coordinates in their slot. Fingers missing from the current frame get their tracking ID set to `-1`, signalling lift-off to the kernel. The entire frame is committed atomically via a `SYN_REPORT` event.
+
+libinput reads the virtual device and classifies raw touch data into gestures — scroll, pinch, swipe — which the compositor acts on as if a real trackpad was present.
+
+## Development
+```bash
+# debug build
+npm run build:debug
+
+# release build
+npm run build
+
+# run tests
+npm test
+```
+
+## Platform support
+
+This addon is Linux-only. It will not build or run on Windows or macOS.
