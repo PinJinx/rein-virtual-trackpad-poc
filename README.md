@@ -2,6 +2,9 @@
 
 > Native Rust addon that creates a virtual multitouch trackpad on Linux via the `uinput` subsystem. Built with [napi-rs](https://napi.rs).
 
+## Installation with Rein
+**A detailed guide and an example setup with Rein can be found here [Link](https://github.com/PinJinx/Rein/tree/trackpadpoc)**
+
 ## Requirements
 
 - Linux (x86_64, glibc)
